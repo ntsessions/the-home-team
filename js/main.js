@@ -200,7 +200,7 @@
              cardHTML("talk2", at(19, 14, 5, 1.35), "", "c-blue") +
              cardHTML("talk1", at(7.5, 25, -2, 1.35), "", "c-yellow")
            : cardHTML("one", at(5, 5.5, -6, 1.35)) +
-             cardHTML("hour", at(19, 14, 5, 1.35)) +
+             cardHTML("car", at(19, 14, 5, 1.35)) +
              cardHTML("game", at(7.5, 25, -2, 1.35))) +
         '<div class="light"></div></div>';
     }},
