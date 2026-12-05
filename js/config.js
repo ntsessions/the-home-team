@@ -9,7 +9,7 @@ window.HT_CONFIG = {
   // Which smoke-test version is live. Change this (V1, V2, ...) every
   // time you change the page, so analytics events say which version
   // the visitor saw.
-  version: "V1",
+  version: "V2", // V2 (Dec 5): $14.99 price + scratchable cards. V1 = $20.
 
   // Where the QR code on the card back (photo 5) sends people.
   // Leave blank to use this page's own address automatically, so once the

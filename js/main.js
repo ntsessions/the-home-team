@@ -44,13 +44,17 @@
   // Activity text = the team's prototype cards. Get to Know You = starter examples (edit freely).
   var CARDS = {
     game:  { cls: "c-yellow", title: "At the Game", icons: ["trophy", "tag"],
-             text: "Use the paper and pencils in the kit. Pick something nearby, like the mascot, a shoe, or the scoreboard, and give everyone one minute to draw it. Reveal your pictures together!" },
+             text: "Use the paper and pencils in the kit. Pick something nearby, like the mascot, a shoe, or the scoreboard, and give everyone one minute to draw it. Reveal your pictures together!",
+             prize: "Winner picks the post-game snack!" },
     one:   { cls: "c-green", title: "One on One", icons: ["gear", "clock", "phone"], flip: true,
-             text: "Each of you finds one photo on your phone with a story behind it. Take turns sharing the story!" },
+             text: "Each of you finds one photo on your phone with a story behind it. Take turns sharing the story!",
+             prize: "Bonus: show your lock screen!" },
     car:   { cls: "c-coral", title: "In the Car", icons: ["tag", "heart", "star"],
-             text: "Each person picks one song for a family playlist. Ask your athlete to choose the song that matches today's mood. Save it for the ride home." },
+             text: "Each person picks one song for a family playlist. Ask your athlete to choose the song that matches today's mood. Save it for the ride home.",
+             prize: "Driver's song plays first!" },
     hour:  { cls: "c-blue", title: "Under an Hour", icons: ["phone", "star", "megaphone"], flip: true,
-             text: "Family dare night! Everyone writes 2 dares, folds them into a bowl, and draws 2. You might get your own, so be careful what you write!" },
+             text: "Family dare night! Everyone writes 2 dares, folds them into a bowl, and draws 2. You might get your own, so be careful what you write!",
+             prize: "Loser does the dishes!" },
     talk1: { cls: "c-peach", title: "Get to Know You", icons: ["chat"], convo: true,
              text: "What's one moment from this season you want to remember forever?" },
     talk2: { cls: "c-peach", title: "Get to Know You", icons: ["question"], convo: true,
@@ -71,7 +75,7 @@
     var body = c.convo
       ? '<div class="card-icons">' + c.icons.map(icon).join("") + '</div><div class="card-text">' + c.text + "</div>"
       : '<div class="card-text">' + c.text + '</div><div class="card-icons">' + c.icons.map(icon).join("") +
-        '</div><div class="card-scratch">Scratch<br>Here!</div>';
+        '</div><div class="card-scratch" data-card="' + key + '" data-prize="' + (c.prize || "") + '"><span class="scratch-label">Scratch<br>Here!</span></div>';
     return '<div class="' + cls + '"' + (style ? ' style="' + style + '"' : "") + ">" +
       '<div class="card-title">' + c.title + '</div><div class="card-body">' + body + "</div></div>";
   }
@@ -218,13 +222,14 @@
     var main = $("[data-main-scene]");
     if (!main) return;
     main.innerHTML = SCENES[state.scene].build(state.edition);
+    initScratch(main, "main_photo");
     var thumbs = $("[data-thumbs]");
     thumbs.innerHTML = SCENES.map(function (s, i) {
       return '<button class="thumb" type="button" role="tab" aria-selected="' + (i === state.scene) +
         '" aria-label="Photo ' + (i + 1) + '" data-thumb="' + i + '"><div class="scene-holder">' + s.build(state.edition) + "</div></button>";
     }).join("");
     var lb = $("[data-lightbox-scene]");
-    if (lb && !$("[data-lightbox]").hidden) lb.innerHTML = SCENES[state.scene].build(state.edition);
+    if (lb && !$("[data-lightbox]").hidden) { lb.innerHTML = SCENES[state.scene].build(state.edition); initScratch(lb, "lightbox"); }
   }
 
   function setScene(i, source) {
@@ -262,9 +267,11 @@
 
     // lightbox
     var lightbox = $("[data-lightbox]");
-    $("[data-open-lightbox]").addEventListener("click", function () {
+    $("[data-open-lightbox]").addEventListener("click", function (e) {
+      if (Date.now() - lastScratch < 800 || (e.target.closest && e.target.closest(".scratch-layer"))) return; // a scratch, not a tap
       lightbox.hidden = false;
       $("[data-lightbox-scene]").innerHTML = SCENES[state.scene].build(state.edition);
+      initScratch($("[data-lightbox-scene]"), "lightbox");
       track("photo_enlarge", { photo: SCENES[state.scene].name });
     });
     $$("[data-close-lightbox]").forEach(function (b) { b.addEventListener("click", function () { lightbox.hidden = true; }); });
@@ -284,7 +291,7 @@
     $$("[data-cta]").forEach(function (b) {
       b.addEventListener("click", function () {
         var qty = +($("[data-qty-input]") || {}).value || 1;
-        track(b.dataset.cta + "_click", { edition: state.edition, quantity: qty, value: 20 * qty, currency: "USD" });
+        track(b.dataset.cta + "_click", { edition: state.edition, quantity: qty, value: PRICE * qty, currency: "USD" });
         if (b.dataset.cta.indexOf("buy_now") === 0) {
           location.href = "checkout.html?edition=" + encodeURIComponent(state.edition) + "&qty=" + qty;
         } else {
@@ -300,6 +307,90 @@
   }
 
   /* ---------------- checkout ---------------- */
+  var PRICE = 14.99; // price per deck in USD (V1 was $20)
+  /* ---------------- scratch-off squares on the product photos ---------------- */
+  // Drag a finger or mouse over "Scratch Here!" to reveal the card's bonus twist.
+  var lastScratch = 0;
+  function initScratch(root, where) {
+    if (!root) return;
+    $$(".card-scratch[data-prize]", root).forEach(function (el) {
+      var prize = el.getAttribute("data-prize");
+      if (!prize || el.classList.contains("scratchable") || el.closest(".app-card")) return;
+      el.classList.add("scratchable");
+      var card = el.closest(".ht-card");
+      var color = (card && getComputedStyle(card).getPropertyValue("--c").trim()) || "#f6d77a";
+      el.innerHTML = '<span class="scratch-prize">' + prize + '</span><canvas class="scratch-layer" aria-label="Scratch to reveal"></canvas>';
+      var cv = el.querySelector("canvas"), ctx = cv.getContext("2d");
+      var painted = false, done = false, started = false, down = false, last = null;
+      function paint() {
+        var w = el.clientWidth, h = el.clientHeight;
+        if (!w || !h || painted) return;
+        var dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = color; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(60,40,20,.14)"; ctx.fillRect(0, 0, w, h); // a shade deeper than the card
+        var g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "rgba(255,255,255,.3)"); g.addColorStop(.55, "rgba(255,255,255,0)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255,255,255,.3)"; // foil speckle so it reads as "scratch me"
+        for (var k = 0; k < w * h / 12; k++) ctx.fillRect(Math.random() * w, Math.random() * h, .7, .7);
+        var fs = (parseFloat(getComputedStyle(el).fontSize) || 10) * 1.1;
+        ctx.fillStyle = "rgba(31,26,23,.85)";
+        ctx.font = fs + 'px "Patrick Hand", cursive';
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("Scratch", w / 2, h / 2 - fs * .6);
+        ctx.fillText("Here!", w / 2, h / 2 + fs * .6);
+        painted = true;
+      }
+      paint();
+      if (!painted && window.ResizeObserver) {
+        var ro = new ResizeObserver(function () { paint(); if (painted) ro.disconnect(); });
+        ro.observe(el);
+      }
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!started) { painted = false; paint(); } });
+      function pos(e) {
+        var r = cv.getBoundingClientRect();
+        return { x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height };
+      }
+      function scratch(p) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.lineWidth = cv.width * 0.38; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.beginPath(); ctx.moveTo((last || p).x, (last || p).y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        last = p;
+      }
+      function cleared() {
+        var d = ctx.getImageData(0, 0, cv.width, cv.height).data, clear = 0, n = 0;
+        for (var i = 3; i < d.length; i += 32) { n++; if (d[i] < 40) clear++; }
+        return n ? clear / n : 0;
+      }
+      function stop(e) { e.stopPropagation(); }
+      cv.addEventListener("pointerdown", function (e) {
+        e.preventDefault(); e.stopPropagation(); lastScratch = Date.now();
+        if (done) return;
+        down = true; last = null; lastScratch = Date.now();
+        try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+        if (!started) { started = true; track("scratch_start", { card: el.dataset.card, source: where }); }
+        scratch(pos(e));
+      });
+      cv.addEventListener("pointermove", function (e) { if (down && !done) { e.preventDefault(); lastScratch = Date.now(); scratch(pos(e)); } });
+      function up() {
+        if (!down) return;
+        lastScratch = Date.now();
+        down = false; last = null;
+        if (!done && cleared() > 0.45) {
+          done = true; cv.classList.add("revealed");
+          track("scratch_reveal", { card: el.dataset.card, source: where });
+        }
+      }
+      cv.addEventListener("pointerup", up);
+      cv.addEventListener("pointercancel", up);
+      cv.addEventListener("click", function (e) { e.preventDefault(); stop(e); });
+      cv.addEventListener("touchstart", stop, { passive: true });
+    });
+  }
+
   function money(n) { return "$" + n.toFixed(2); }
   function initCheckout() {
     if (!$("[data-checkout]")) return;
@@ -320,11 +411,11 @@
     $("[data-sum-items]").innerHTML = items.map(function (it) {
       return '<div class="sum-item"><div class="sum-thumb"><div class="scene-holder">' + SCENES[2].build(it.edition) +
         '</div><span class="sum-qty">' + it.qty + '</span></div><div class="sum-name"><strong>Family Card Deck</strong><small>' +
-        EDITION_NAMES[it.edition] + ' edition</small></div><div class="sum-price">' + money(20 * it.qty) + "</div></div>";
+        EDITION_NAMES[it.edition] + ' edition</small></div><div class="sum-price">' + money(PRICE * it.qty) + "</div></div>";
     }).join("");
-    $("[data-sum-subtotal]").textContent = money(20 * qty);
-    $("[data-sum-total]").textContent = money(20 * qty);
-    track("checkout_view", { edition: state.edition, quantity: qty, value: 20 * qty, currency: "USD", source: from });
+    $("[data-sum-subtotal]").textContent = money(PRICE * qty);
+    $("[data-sum-total]").textContent = money(PRICE * qty);
+    track("checkout_view", { edition: state.edition, quantity: qty, value: PRICE * qty, currency: "USD", source: from });
 
     // discount code: record the attempt, no codes are active yet
     $("[data-discount-form]").addEventListener("submit", function (e) {
@@ -343,7 +434,7 @@
       r.addEventListener("click", function () {
         state.payment = r.value;
         track("payment_method_select", { method: r.value, edition: state.edition, quantity: qty,
-          value: 20 * qty, currency: "USD", discount_tried: !!state.discount });
+          value: PRICE * qty, currency: "USD", discount_tried: !!state.discount });
         openWaitlist("payment_" + r.value);
       });
     });
@@ -431,7 +522,7 @@
     c.forEach(function (it) { if (it.edition === edition) { it.qty = Math.min(10, it.qty + qty); found = true; } });
     if (!found) c.push({ edition: edition, qty: Math.min(10, qty) });
     saveCart(c);
-    track("add_to_cart", { edition: edition, quantity: qty, value: 20 * qty, currency: "USD" });
+    track("add_to_cart", { edition: edition, quantity: qty, value: PRICE * qty, currency: "USD" });
     openCart("add_to_cart");
   }
   function openCart(source) {
@@ -456,9 +547,9 @@
         '<div class="qty qty-sm"><button type="button" data-cart-qty="' + i + '" data-d="-1" aria-label="Decrease quantity">−</button>' +
         '<span>' + it.qty + '</span><button type="button" data-cart-qty="' + i + '" data-d="1" aria-label="Increase quantity">+</button></div>' +
         '<button type="button" class="cart-remove" data-cart-remove="' + i + '">Remove</button></div>' +
-        '<div class="sum-price">' + money(20 * it.qty) + "</div></div>";
+        '<div class="sum-price">' + money(PRICE * it.qty) + "</div></div>";
     }).join("") + "</div>" +
-      '<div class="cart-foot"><div class="cart-subtotal"><span>Subtotal</span><strong>' + money(20 * n) + "</strong></div>" +
+      '<div class="cart-foot"><div class="cart-subtotal"><span>Subtotal</span><strong>' + money(PRICE * n) + "</strong></div>" +
       '<p class="small muted">Shipping is calculated at checkout.</p>' +
       '<a class="btn btn-primary btn-block" href="checkout.html?from=cart" data-cart-checkout>Check out</a></div>';
   }
@@ -484,7 +575,7 @@
         saveCart(c);
         if (gone) track("remove_from_cart", { edition: gone.edition, quantity: gone.qty });
       } else if (co) {
-        track("begin_checkout", { quantity: cartCount(c), value: 20 * cartCount(c), currency: "USD", source: "cart" });
+        track("begin_checkout", { quantity: cartCount(c), value: PRICE * cartCount(c), currency: "USD", source: "cart" });
       }
     });
   }
