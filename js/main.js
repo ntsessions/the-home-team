@@ -213,6 +213,10 @@
         '<div class="light"></div></div>';
     }}
   ];
+  // The box close-up stays as the small product image in the cart, checkout and pop-up,
+  // but photos 2 (card spread) and 3 (box close-up) are no longer in the gallery (Dec 5).
+  var BOX_SCENE = SCENES.filter(function (s) { return s.name === "box-closeup"; })[0];
+  SCENES = SCENES.filter(function (s) { return s.name !== "card-spread" && s.name !== "box-closeup"; });
 
   /* ---------------- product page ---------------- */
   var state = { scene: 0, edition: "activities" };
@@ -409,7 +413,7 @@
     state.edition = items.map(function (it) { return it.edition; }).join("+");
 
     $("[data-sum-items]").innerHTML = items.map(function (it) {
-      return '<div class="sum-item"><div class="sum-thumb"><div class="scene-holder">' + SCENES[2].build(it.edition) +
+      return '<div class="sum-item"><div class="sum-thumb"><div class="scene-holder">' + BOX_SCENE.build(it.edition) +
         '</div><span class="sum-qty">' + it.qty + '</span></div><div class="sum-name"><strong>Family Card Deck</strong><small>' +
         EDITION_NAMES[it.edition] + ' edition</small></div><div class="sum-price">' + money(PRICE * it.qty) + "</div></div>";
     }).join("");
@@ -448,7 +452,7 @@
     lastSource = source;
     $("[data-modal-edition]").textContent = EDITION_NAMES[state.edition];
     $("[data-modal-scene]").innerHTML = '<div class="scene-holder" style="position:relative;width:100%;height:100%">' +
-      SCENES[2].build(state.edition) + "</div>";
+      BOX_SCENE.build(state.edition) + "</div>";
     $('[data-modal-step="form"]').hidden = false;
     $('[data-modal-step="done"]').hidden = true;
     $("[data-form-error]").hidden = true;
@@ -542,7 +546,7 @@
       return;
     }
     body.innerHTML = '<div class="cart-items">' + c.map(function (it, i) {
-      return '<div class="cart-item"><div class="sum-thumb"><div class="scene-holder">' + SCENES[2].build(it.edition) + '</div></div>' +
+      return '<div class="cart-item"><div class="sum-thumb"><div class="scene-holder">' + BOX_SCENE.build(it.edition) + '</div></div>' +
         '<div class="cart-info"><strong>Family Card Deck</strong><small>' + EDITION_NAMES[it.edition] + ' edition</small>' +
         '<div class="qty qty-sm"><button type="button" data-cart-qty="' + i + '" data-d="-1" aria-label="Decrease quantity">−</button>' +
         '<span>' + it.qty + '</span><button type="button" data-cart-qty="' + i + '" data-d="1" aria-label="Increase quantity">+</button></div>' +
