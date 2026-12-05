@@ -597,7 +597,11 @@ p { margin: 0 0 1em; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 
 /* ---------- scratch-off squares (main photo + enlarged photo) ---------- */
-.card-scratch.scratchable { position: relative; overflow: hidden; filter: none; background: #fffaf0; padding: .2em; }
+.card-scratch.scratchable {
+  position: relative; overflow: hidden; filter: none; padding: .2em;
+  background: #fffaf0; /* fallback for old browsers */
+  background: color-mix(in srgb, var(--c) 55%, #fff); /* a much lighter version of the card color */
+}
 .scratch-prize { font-family: var(--font-hand); line-height: 1.1; color: var(--ink); font-size: .95em; }
 .scratch-layer {
   position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit;
